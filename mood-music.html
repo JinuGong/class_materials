@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>기분 음악 지도</title>
+<meta name="claude:search" content="기분에 따라 음악을 추천하는 한국어 웹앱. 기분 지도 위의 점을 옮기거나 기분을 고르고 글로 적으면 가까운 곡 8곡을 골라 준다. 기분 유지, 끌어올리기, 가라앉히기 순서와 장르 필터, 곡 저장, 목록 복사가 있다. 빨강, 노랑, 청록, 파랑이 섞인 지도 모양의 음악 추천기, 무드 플레이리스트.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17151c);--ink:light-dark(#1b1720,#f3eff6);--soft:light-dark(#625b6b,#b3abbd);--line:light-dark(#dfdae4,#3a3543);--mood:#ffcf33;--on:#1b1720}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gothic A1","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+.in{max-width:1160px;margin:auto;padding:clamp(24px,4vw,48px) max(16px,4vw)}
+h1,h2,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 16px;border:1.5px solid currentColor;border-radius:22px;background:none;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.hero{background:var(--mood);color:var(--on);transition:background .3s}
+.hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:24px clamp(24px,5vw,64px);grid-template-areas:"t p" "c p";grid-template-rows:auto 1fr}
+.t{grid-area:t}.c{grid-area:c;display:grid;gap:20px;align-content:start}.p{grid-area:p}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.12;font-weight:800;letter-spacing:-.03em;margin-bottom:10px}
+.hero button[aria-pressed=true]{background:var(--on);color:#fff;border-color:var(--on)}
+.lab{font-weight:800;margin-bottom:8px}
+form{display:flex;gap:8px}
+form input{flex:1;height:48px;padding:0 16px;font-size:16px;border:1.5px solid var(--on);border-radius:24px;background:#ffffffb8;color:var(--on)}
+form input::placeholder{color:#4e4657}
+form button{background:var(--on);color:#fff;border-color:var(--on);flex:none}
+#said{margin-top:8px;font-size:15px}
+#pad{position:relative;aspect-ratio:1;max-width:560px;margin:auto;border-radius:28px;overflow:hidden;cursor:crosshair;touch-action:none;color:var(--on);background:linear-gradient(90deg,#ff6b4a,#ffd23b);box-shadow:0 0 0 6px #fff}
+#pad::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#8297f2,#5fd0bb);-webkit-mask:linear-gradient(transparent 8%,#000 92%);mask:linear-gradient(transparent 8%,#000 92%)}
+#pad>*{position:absolute}
+#pad span{font-weight:800;font-size:15px;pointer-events:none}
+.s{width:6px;height:6px;margin:-3px;border-radius:50%;background:#1b172055}
+#pad svg{inset:0;width:100%;height:100%;pointer-events:none}
+.d{width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(#fff 0 36%,#1b1720 38%);font:800 13px/26px "Gothic A1",sans-serif;text-align:center;pointer-events:none;transition:left .3s,top .3s;box-shadow:0 0 0 1px #fff8}
+#dot{width:44px;height:44px;min-height:0;padding:0;margin:-22px;border:4px solid #fff;border-radius:50%;background:#1b172033;box-shadow:0 0 0 2px #1b1720;cursor:grab;touch-action:none}
+@media(max-width:820px){.hero .in{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "p" "c";grid-template-rows:auto}.p{width:100%}#pad{max-width:480px}}
+</style>
+<header class="hero"><div class="in">
+  <div class="t"><h1>지금 기분은<br>어디쯤인가요?</h1><p>지도 위 동그라미를 끌거나 원하는 곳을 누르면 그 자리에 가까운 곡을 골라 드립니다.</p></div>
+  <div class="p"><div id="pad">
+    <span style="left:18px;top:14px">화남, 긴장</span><span style="right:18px;top:14px">신남, 기쁨</span>
+    <span style="left:18px;bottom:14px">슬픔, 지침</span><span style="right:18px;bottom:14px">평온, 여유</span>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline id="path" fill="none" stroke="#1b1720" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+    <button id="dot" type="button"></button>
+  </div></div>
+  <div class="c">
+    <div><form id="say"><input id="text" aria-label="지금 기분을 글로 적기" placeholder="예: 비 와서 좀 울적하고 피곤해" autocomplete="off" maxlength="120"><button>찾기</button></form><p id="said" role="status"></p></div>
+    <div><p class="lab">바로 고르기</p><div class="row" id="moods"></div></div>
+    <div><p class="lab">어떤 흐름으로 들을까요?</p><div class="row" id="modes"></div></div>
+  </div>
+</div></header>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:end;margin-bottom:20px}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.2;font-weight:800;letter-spacing:-.02em}
+.bar p,.note,.who{color:var(--soft)}
+#genres{margin-bottom:12px}
+ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(24px,4vw,56px)}
+li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
+.lp{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;color:#1b1720;background:radial-gradient(var(--k) 0 42%,#1b1720 43% 52%,#3b3443 53% 55%,#1b1720 56% 66%,#3b3443 67% 69%,#1b1720 70%)}
+.name{font-weight:800;font-size:17px;line-height:1.35}
+.who{font-size:15px}
+.go{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:0 18px;align-items:center;font-size:14px}
+.go a{color:inherit;font-weight:600;min-height:44px;display:flex;align-items:center;text-underline-offset:4px}
+.go i{font-style:normal;color:var(--soft)}
+.fav{width:44px;padding:0;border:0;display:grid;place-items:center}
+.fav svg{width:24px;fill:none;stroke:currentColor;stroke-width:1.8}
+li .fav[aria-pressed=true]{background:none;color:light-dark(#d9361a,#ff8468)}
+.fav[aria-pressed=true] svg{fill:currentColor}
+.empty{padding:40px 0;border-top:1px solid var(--line)}
+.note{font-size:14px;margin-top:24px;max-width:70ch}
+@media(max-width:820px){ol{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.go i{flex-basis:100%}}
+</style>
+<main class="in">
+  <div class="bar"><div><h2 id="head"></h2><p id="sub"></p></div>
+  <div class="row"><button id="again" type="button">다른 곡 보기</button><button id="copy" type="button">목록 복사</button><button id="saved" type="button" aria-pressed="false"></button></div></div>
+  <div class="row" id="genres" role="group" aria-label="장르"></div>
+  <ol id="list"></ol>
+  <p class="empty" id="empty" hidden>아직 저장한 곡이 없습니다. 추천 목록에서 하트를 눌러 보세요.</p>
+  <p class="note">곡마다 붙은 기분 위치는 음원 분석값이 아니라 곡의 분위기를 보고 매긴 주관적인 값입니다. 링크는 각 서비스의 검색 결과로 연결됩니다. 저장한 곡은 이 브라우저에만 남습니다.</p>
+</main>
+
+<script>
+{
+// 곡 추가: 장르별 줄에 "제목|가수|긍정도|에너지" (각각 -1 ~ 1)
+const DATA={
+가요:`밤편지|아이유|.35|-.7
+좋은 날|아이유|.85|.6
+Love wins all|아이유|-.3|-.1
+주저하는 연인들을 위해|잔나비|.1|-.35
+위잉위잉|혁오|-.3|-.15
+TOMBOY|혁오|-.12|.05
+여행|볼빨간사춘기|.8|.55
+Dynamite|방탄소년단|.9|.75
+봄날|방탄소년단|-.35|0
+Ditto|NewJeans|.05|.15
+Hype Boy|NewJeans|.75|.5
+한 페이지가 될 수 있게|DAY6|.8|.7
+예뻤어|DAY6|-.35|.1
+Supernova|aespa|.35|.9
+뚜두뚜두|BLACKPINK|.2|.85
+걱정말아요 그대|이적|.3|-.35
+수고했어, 오늘도|옥상달빛|.3|-.42
+서른 즈음에|김광석|-.5|-.55
+기억을 걷는 시간|넬|-.55|-.2
+사건의 지평선|윤하|.2|.5
+붉은 노을|이문세|.7|.7
+앵콜요청금지|브로콜리너마저|-.42|-.22
+모든 날, 모든 순간|폴킴|.5|-.4
+비도 오고 그래서|헤이즈|-.4|-.32
+우산|에픽하이|-.5|-.25
+스물다섯, 스물하나|자우림|-.38|.12
+거울|국카스텐|-.5|.85
+그대에게|무한궤도|.75|.85
+나는 나비|YB|.7|.7
+도망가자|선우정아|.05|-.45`,
+'팝·록':`Happy|Pharrell Williams|.95|.7
+Don't Stop Me Now|Queen|.9|.9
+Dancing Queen|ABBA|.85|.65
+Fix You|Coldplay|-.2|-.3
+Viva la Vida|Coldplay|.5|.65
+Someone Like You|Adele|-.7|-.35
+when the party's over|Billie Eilish|-.65|-.7
+Creep|Radiohead|-.65|.15
+No Surprises|Radiohead|-.3|-.6
+Numb|Linkin Park|-.7|.8
+Killing in the Name|Rage Against the Machine|-.65|.97
+Smells Like Teen Spirit|Nirvana|-.45|.9
+Enter Sandman|Metallica|-.5|.92
+good 4 u|Olivia Rodrigo|-.5|.8
+Lose Yourself|Eminem|-.1|.88
+Eye of the Tiger|Survivor|.5|.88
+Blinding Lights|The Weeknd|.45|.8
+Lovely Day|Bill Withers|.85|.1
+Don't Worry Be Happy|Bobby McFerrin|.85|-.1
+Three Little Birds|Bob Marley & The Wailers|.82|0
+Here Comes the Sun|The Beatles|.75|-.05
+Don't Know Why|Norah Jones|.15|-.65`,
+재즈:`Blue in Green|Miles Davis|-.35|-.8
+So What|Miles Davis|.15|-.25
+Take Five|The Dave Brubeck Quartet|.35|.1
+Waltz for Debby|Bill Evans Trio|.5|-.4
+What a Wonderful World|Louis Armstrong|.7|-.55
+Cheek to Cheek|Ella Fitzgerald & Louis Armstrong|.7|-.12
+My Funny Valentine|Chet Baker|-.35|-.7
+Take the "A" Train|Duke Ellington|.7|.4
+Sing, Sing, Sing|Benny Goodman|.65|.9
+Feeling Good|Nina Simone|.4|.4
+My Favorite Things|John Coltrane|.25|.35`,
+클래식:`짐노페디 1번|에릭 사티|-.05|-.9
+달빛|클로드 드뷔시|.3|-.8
+무반주 첼로 모음곡 1번 프렐류드|J. S. 바흐|.4|-.45
+사계 중 봄 1악장|안토니오 비발디|.8|.45
+사계 중 여름 3악장|안토니오 비발디|-.4|.85
+교향곡 7번 4악장|루트비히 판 베토벤|.7|.92
+피아노 소나타 14번 월광 1악장|루트비히 판 베토벤|-.5|-.75
+피아노 소나타 14번 월광 3악장|루트비히 판 베토벤|-.6|.85
+현을 위한 아다지오|새뮤얼 바버|-.85|-.5
+녹턴 2번 Op. 9-2|프레데리크 쇼팽|.3|-.65
+피가로의 결혼 서곡|W. A. 모차르트|.8|.7
+페르 귄트 중 아침의 기분|에드바르 그리그|.65|-.4
+교향곡 9번 신세계로부터 4악장|안토닌 드보르자크|.2|.88
+교향곡 5번 4악장 아다지에토|구스타프 말러|.1|-.7
+교향곡 6번 비창 4악장|표트르 차이콥스키|-.9|-.3
+현악 4중주 8번 2악장|드미트리 쇼스타코비치|-.8|.92
+Merry Christmas Mr. Lawrence|류이치 사카모토|-.25|-.5`,
+일렉트로닉:`An Ending (Ascent)|Brian Eno|.3|-.92
+Avril 14th|Aphex Twin|-.1|-.7
+Aruarian Dance|Nujabes|.1|-.4
+Feather|Nujabes|.35|0
+Roygbiv|Boards of Canada|.2|-.15
+Teardrop|Massive Attack|-.3|-.25
+Awake|Tycho|.5|.25
+A Moment Apart|ODESZA|.5|.4
+Get Lucky|Daft Punk|.75|.55
+One More Time|Daft Punk|.9|.85
+D.A.N.C.E.|Justice|.75|.6
+Wake Me Up|Avicii|.6|.75
+Breathe|The Prodigy|-.6|.93`};
+const SONGS=Object.entries(DATA).flatMap(([g,t])=>t.split('\n').map(l=>{const [n,a,v,e]=l.split('|');return{id:n+'|'+a,n,a,g,v:+v,e:+e}}));
+const BYID=new Map(SONGS.map(s=>[s.id,s]));
+const MOODS=[['신나요',.85,.78],['행복해요',.8,.3],['설레요',.6,.5],['평온해요',.5,-.6],['집중할래요',.15,-.4],['지쳤어요',-.2,-.75],['우울해요',-.65,-.5],['그리워요',-.38,-.22],['불안해요',-.5,.45],['화나요',-.7,.88]];
+const MODES=[['stay','이 기분 그대로'],['up','점점 밝게',.8,.55],['down','점점 차분하게',.35,-.8]];
+const WORDS=[
+[/신나|신난|신남|들떠|들뜬|파티|최고/,.85,.78],[/행복|기쁘|기뻐|기쁜|즐거|즐겁|좋아|좋은|좋다|웃/,.8,.3],[/설레|설렌|두근|사랑|연애|데이트/,.6,.5],
+[/평온|편안|여유|차분|느긋|휴식|쉬고/,.5,-.6],[/집중|공부|논문|작업|독서|코딩/,.15,-.4],[/피곤|지쳤|지친|지쳐|힘들|힘든|번아웃|졸려|졸리/,-.25,-.7],
+[/우울|울적|슬프|슬퍼|슬픈|눈물|외로|외롭|허전|속상/,-.65,-.45],[/그리워|그립|보고 ?싶|추억|이별|헤어/,-.4,-.25],[/불안|초조|걱정|긴장|떨려|스트레스/,-.5,.45],
+[/화나|화가|화난|짜증|열받|빡쳐|빡친|분노|억울/,-.7,.88],[/운동|헬스|러닝|달리/,.5,.88],[/비 ?와|비 ?오|비가|장마/,-.3,-.4],[/잠|자기 ?전|새벽/,.15,-.8],[/심심|지루/,-.2,-.35],[/산책|드라이브|날씨/,.7,.15]];
+const $=i=>document.getElementById(i), esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const KEY='mood-music-1';
+let old={};try{old=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
+let st={v:.8,e:.3,mode:'stay',genres:[],fav:[],view:'rec',text:''}, picks=[], seen=new Set();
+const load=o=>{
+  if(!o||typeof o!=='object')return;
+  for(const k of['v','e'])if(Number.isFinite(o[k]))st[k]=clamp(o[k]);
+  if(MODES.some(m=>m[0]===o.mode))st.mode=o.mode;
+  if(Array.isArray(o.genres))st.genres=o.genres.filter(g=>DATA[g]);
+  if(Array.isArray(o.fav))st.fav=o.fav.filter(i=>BYID.has(i));
+  if(o.view==='fav')st.view='fav';
+  if(typeof o.text==='string')st.text=o.text;
+};
+const clamp=x=>Math.max(-1,Math.min(1,x));
+const save=()=>{try{const{text,view,...k}=st;localStorage.setItem(KEY,JSON.stringify(k))}catch{}};
+const px=v=>(v+1)/2*88+6, py=e=>(1-e)/2*88+6;
+const color=(v,e)=>{const x=(v+1)/2,y=(1-e)/2,m=(a,b,t)=>a.map((c,i)=>c+(b[i]-c)*t);
+  return`rgb(${m(m([255,107,74],[255,210,59],x),m([130,151,242],[95,208,187],x),y).map(Math.round)})`};
+const feel=(v,e)=>(e>.6?'강렬하고 ':e>.15?'경쾌하고 ':e>-.35?'잔잔하고 ':'고요하고 ')+(v>.6?'밝은':v>.2?'따뜻한':v>-.2?'담담한':v>-.5?'쓸쓸한':e>.4?'거친':'슬픈');
+
+function recommend(fresh){
+  const pool=SONGS.filter(s=>!st.genres.length||st.genres.includes(s.g)), n=Math.min(8,pool.length), m=MODES.find(x=>x[0]===st.mode), used=new Set(), artists=new Set();
+  picks=[];
+  for(let i=0;i<n;i++){
+    const t=m.length>2?i/(n-1||1):0, v=st.v+((m[2]??0)-st.v)*t, e=st.e+((m[3]??0)-st.e)*t;
+    let best,score=1e9;
+    for(const s of pool){if(used.has(s))continue;
+      const d=Math.hypot(s.v-v,s.e-e)+(artists.has(s.a)?.3:0)+(fresh?(seen.has(s.id)?.45:0)+Math.random()*.12:0);
+      if(d<score)score=d,best=s}
+    used.add(best);artists.add(best.a);picks.push(best);
+  }
+  if(!fresh)seen.clear();
+  picks.forEach(s=>seen.add(s.id));
+  if(seen.size>pool.length*.7)seen=new Set(picks.map(s=>s.id));
+}
+function draw(){
+  document.documentElement.style.setProperty('--mood',color(st.v,st.e));
+  const dot=$('dot');dot.style.left=px(st.v)+'%';dot.style.top=py(st.e)+'%';
+  dot.setAttribute('aria-label',`현재 기분: ${feel(st.v,st.e)} 기분. 방향키로 옮길 수 있습니다`);
+  discs.forEach((d,i)=>{const s=picks[i];d.hidden=!s;if(s){d.style.left=px(s.v)+'%';d.style.top=py(s.e)+'%'}});
+  $('path').setAttribute('points',st.mode==='stay'?'':[[st.v,st.e],...picks.map(s=>[s.v,s.e])].map(([v,e])=>px(v)+','+py(e)).join(' '));
+  document.querySelectorAll('#moods button').forEach((b,i)=>b.setAttribute('aria-pressed',Math.hypot(MOODS[i][1]-st.v,MOODS[i][2]-st.e)<.01));
+  document.querySelectorAll('#modes button').forEach((b,i)=>b.setAttribute('aria-pressed',MODES[i][0]===st.mode));
+  document.querySelectorAll('#genres button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.g?st.genres.includes(b.dataset.g):!st.genres.length));
+  drawList();save();
+}
+const shown=()=>st.view==='fav'?st.fav.map(i=>BYID.get(i)):picks;
+function drawList(){
+  const fav=st.view==='fav', L=shown();
+  $('head').textContent=fav?'저장한 곡':`${feel(st.v,st.e)} 기분에 어울리는 ${L.length}곡`;
+  $('sub').textContent=fav?`모두 ${L.length}곡`:{stay:'지금 기분과 가까운 순서입니다.',up:'지금 기분에서 시작해 점점 밝아집니다.',down:'지금 기분에서 시작해 점점 차분해집니다.'}[st.mode];
+  $('saved').textContent=fav?'추천으로 돌아가기':`저장한 곡 ${st.fav.length}`;$('saved').setAttribute('aria-pressed',fav);
+  $('again').hidden=$('genres').hidden=fav;$('copy').hidden=!L.length;$('empty').hidden=!!L.length;
+  $('list').innerHTML=L.map((s,i)=>{const q=encodeURIComponent(s.a+' '+s.n),on=st.fav.includes(s.id);
+    return`<li style="--k:${color(s.v,s.e)}"><div class="lp">${i+1}</div><div><div class="name">${esc(s.n)}</div><div class="who">${esc(s.a)}</div></div>
+<button class="fav" type="button" data-i="${i}" aria-pressed="${on}" aria-label="${esc(s.n)} 저장"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.6 2.8 12.300 2.800 8.800A4.900 4.900 0 0 1 12 6.600a4.900 4.900 0 0 1 9.200 2.200c0 3.500-2.200 6.800-9.200 11.700z"/></svg></button>
+<div class="go"><i>${s.g}, ${feel(s.v,s.e)} 곡</i><a href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">유튜브에서 듣기</a><a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">스포티파이</a></div></li>`}).join('');
+}
+function move(v,e){st.v=clamp(v);st.e=clamp(e);st.view='rec';recommend();draw()}
+
+const pad=$('pad'), dots=SONGS.map(s=>`<b class="s" style="left:${px(s.v)}%;top:${py(s.e)}%"></b>`).join('');
+$('dot').insertAdjacentHTML('beforebegin',dots+Array.from({length:8},(_,i)=>`<b class="d">${i+1}</b>`).join(''));
+const discs=[...pad.querySelectorAll('.d')];
+$('moods').innerHTML=MOODS.map(m=>`<button type="button">${m[0]}</button>`).join('');
+$('modes').innerHTML=MODES.map(m=>`<button type="button">${m[1]}</button>`).join('');
+$('genres').innerHTML=['',...Object.keys(DATA)].map(g=>`<button type="button" data-g="${g}">${g||'전체'}</button>`).join('');
+
+let drag=false;
+const at=ev=>{const r=pad.getBoundingClientRect();$('said').textContent='';move(((ev.clientX-r.left)/r.width*100-6)/88*2-1,1-((ev.clientY-r.top)/r.height*100-6)/88*2)};
+pad.addEventListener('pointerdown',ev=>{drag=true;pad.setPointerCapture(ev.pointerId);at(ev)});
+pad.addEventListener('pointermove',ev=>drag&&at(ev));
+for(const n of['pointerup','pointercancel'])pad.addEventListener(n,()=>drag=false);
+$('dot').addEventListener('keydown',ev=>{const k={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[ev.key];if(k){ev.preventDefault();move(st.v+k[0],st.e+k[1])}});
+const idx=(ev,box)=>{const b=ev.target.closest('button');return b?[...box.children].indexOf(b):-1};
+$('moods').onclick=ev=>{const m=MOODS[idx(ev,$('moods'))];if(m){$('said').textContent='';move(m[1],m[2])}};
+$('modes').onclick=ev=>{const m=MODES[idx(ev,$('modes'))];if(m){st.mode=m[0];st.view='rec';recommend();draw()}};
+$('genres').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const g=b.dataset.g;
+  st.genres=!g?[]:st.genres.includes(g)?st.genres.filter(x=>x!==g):[...st.genres,g];recommend();draw()};
+$('again').onclick=()=>{recommend(true);draw()};
+$('saved').onclick=()=>{st.view=st.view==='fav'?'rec':'fav';drawList()};
+$('list').onclick=ev=>{const b=ev.target.closest('.fav');if(!b)return;const i=+b.dataset.i,id=shown()[i].id;
+  st.fav=st.fav.includes(id)?st.fav.filter(x=>x!==id):[...st.fav,id];save();drawList();
+  ($('list').querySelectorAll('.fav')[i]||$('saved')).focus({preventScroll:true})};
+$('copy').onclick=async()=>{let ok=true;try{await navigator.clipboard.writeText(shown().map((s,i)=>`${i+1}. ${s.a} - ${s.n}`).join('\n'))}catch{ok=false}
+  $('copy').textContent=ok?'복사했습니다':'복사하지 못했습니다';setTimeout(()=>$('copy').textContent='목록 복사',1800)};
+$('text').oninput=()=>st.text=$('text').value;
+$('say').onsubmit=ev=>{ev.preventDefault();const t=$('text').value.trim();if(!t)return;
+  if(/죽고 ?싶|자살|자해|살기 ?싫|사라지고 ?싶/.test(t)){$('said').textContent='많이 힘드시군요. 음악보다 사람의 도움이 먼저일 수 있어요. 한국에서는 자살예방 상담전화 109로 24시간 이야기할 수 있습니다.';return}
+  const hit=[];
+  for(const[r,v,e]of WORDS){const m=t.match(r);if(!m)continue;
+    const no=/(^|\s)(안|못)\s*$/.test(t.slice(0,m.index))||/^\S{0,3}지\s*(않|못|도 않)/.test(t.slice(m.index+m[0].length));
+    hit.push(no?[-v*.6,-e*.4]:[v,e])}
+  if(!hit.length){$('said').textContent='어떤 기분인지 알아채지 못했어요. 피곤해, 설레, 짜증 나 같은 말을 넣어 보세요.';return}
+  const a=i=>hit.reduce((s,h)=>s+h[i],0)/hit.length;
+  move(a(0),a(1));$('said').textContent=`${feel(st.v,st.e)} 기분으로 읽었어요. 다르다면 지도에서 옮겨 주세요.`};
+
+const hot=window.claude?.hot;
+const start=d=>{load(old);load(d);$('text').value=st.text;recommend();draw()};
+hot?.snapshot?.(()=>({...st}));
+if(hot?.ready)hot.ready(start);else start(hot?.data);
+}
+</script>
+</body>
+</html>
